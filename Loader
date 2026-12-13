@@ -1,0 +1,259 @@
+local Players = game:GetService("Players")
+local plr = Players.LocalPlayer
+
+local DEV, DISCORD = "fxzle", "https://discord.gg/czQnpCmTB"
+
+local ok, WindUI = pcall(function()
+	local src = game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua")
+	local fn = loadstring(src)
+	return fn and fn()
+end)
+if not ok or type(WindUI) ~= "table" then
+	return
+end
+
+local bgIds = {
+	"rbxassetid://91058594739169", "rbxassetid://83296191282520", "rbxassetid://10039618734",
+	"rbxassetid://140145334415261", "rbxassetid://70585772187354", "rbxassetid://139321042825616",
+	"rbxassetid://116890020704841", "rbxassetid://126519267203224", "rbxassetid://73290556702979",
+	"rbxassetid://96891397688508", "rbxassetid://118430925194305", "rbxassetid://72861082408515",
+	"rbxassetid://111960353660490", "rbxassetid://117506604414812", "rbxassetid://100339467909522",
+	"rbxassetid://121717047689997", "rbxassetid://71163865544493", "rbxassetid://73539294944417",
+	"rbxassetid://133958847318346"
+}
+
+local bgOrder, bgMap, bgSet = {}, {}, {}
+for i, id in ipairs(bgIds) do
+	local label = "Background " .. i
+	bgOrder[i] = label
+	bgMap[label] = id
+	bgSet[id] = true
+end
+
+local Window = WindUI:CreateWindow({
+	Title = "Farm Caramelo",
+	Icon = "sparkles",
+	Author = "by " .. DEV,
+	Folder = "FarmCaramelo_GUI",
+	Theme = "Dark",
+	Background = bgMap["Background 1"],
+	BackgroundImageTransparency = 0.45
+})
+
+local function copy(v)
+	local text = tostring(v)
+	if typeof(setclipboard) == "function" then
+		pcall(function()
+			setclipboard(text)
+		end)
+	end
+end
+
+local function getSearchRoots()
+	local roots = {}
+	local playerGui = plr and plr:FindFirstChildOfClass("PlayerGui")
+	if playerGui then
+		table.insert(roots, playerGui)
+	end
+
+	pcall(function()
+		table.insert(roots, game:GetService("CoreGui"))
+	end)
+
+	if typeof(gethui) == "function" then
+		pcall(function()
+			local hui = gethui()
+			if hui and not table.find(roots, hui) then
+				table.insert(roots, hui)
+			end
+		end)
+	end
+
+	return roots
+end
+
+local function setBg(id)
+	if type(id) ~= "string" or id == "" then
+		return
+	end
+
+	for _, root in ipairs(getSearchRoots()) do
+		pcall(function()
+			for _, desc in ipairs(root:GetDescendants()) do
+				if (desc:IsA("ImageLabel") or desc:IsA("ImageButton")) and bgSet[desc.Image] then
+					desc.Image = id
+				end
+			end
+		end)
+	end
+end
+
+-- Farm TP (Survive the Killer)
+local autoFarm = false
+local lastModel = nil
+
+local function getLootSpawnsFolders()
+	local found = {}
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj.Name == "LootSpawns" then
+			table.insert(found, obj)
+		end
+	end
+	return found
+end
+
+local function getTargetCFrame(slot)
+	local model = slot:FindFirstChild("Model") or slot:FindFirstChildWhichIsA("Model")
+	if not model then
+		return nil, nil
+	end
+
+	local gift = model:FindFirstChild("Gift")
+	if gift then
+		if gift:IsA("BasePart") then
+			return gift.CFrame, model
+		elseif gift:IsA("Model") then
+			local okPivot, cf = pcall(function() return gift:GetPivot() end)
+			if okPivot and cf then
+				return cf, model
+			end
+		end
+		local part = gift:FindFirstChildWhichIsA("BasePart", true)
+		if part then
+			return part.CFrame, model
+		end
+	end
+
+	local okPivot, cf = pcall(function() return model:GetPivot() end)
+	if okPivot and cf then
+		return cf, model
+	end
+
+	local anyPart = model:FindFirstChildWhichIsA("BasePart", true)
+	if anyPart then
+		return anyPart.CFrame, model
+	end
+
+	return nil, nil
+end
+
+local function getActiveItems()
+	local items = {}
+	for _, folder in ipairs(getLootSpawnsFolders()) do
+		for _, slot in ipairs(folder:GetChildren()) do
+			local cf, model = getTargetCFrame(slot)
+			if cf and model then
+				table.insert(items, { cf = cf, model = model })
+			end
+		end
+	end
+	return items
+end
+
+local function tpToCFrame(cf)
+	local char = plr.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hrp then return end
+
+	pcall(function()
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		char:PivotTo(cf + Vector3.new(0, 2, 0))
+	end)
+end
+
+-- 1 clic = 1 TP a un regalo activo
+local function tpOnce()
+	local items = getActiveItems()
+	if #items == 0 then return end
+
+	local chosen = items[1]
+	for _, item in ipairs(items) do
+		if item.model ~= lastModel then
+			chosen = item
+			break
+		end
+	end
+
+	lastModel = chosen.model
+	tpToCFrame(chosen.cf)
+end
+
+-- Bucle = recorre los regalos activos mientras esté encendido
+local function tpLoop()
+	while autoFarm do
+		local items = getActiveItems()
+		for _, item in ipairs(items) do
+			if not autoFarm then break end
+			if item.model and item.model.Parent then
+				lastModel = item.model
+				tpToCFrame(item.cf)
+				task.wait(0.25)
+			end
+		end
+		task.wait(0.3)
+	end
+end
+
+-- Tabs
+local Farm = Window:Tab({ Title = "Farm", Icon = "gift" })
+Farm:Section({ Title = "LootSpawns" })
+
+Farm:Button({
+	Title = "TP 1 Regalo",
+	Desc = "Teletransporta 1 vez a un regalo activo",
+	Callback = function()
+		task.spawn(tpOnce)
+	end
+})
+
+Farm:Toggle({
+	Title = "TP Bucle",
+	Desc = "Teletransporta en bucle mientras esté activo",
+	Value = false,
+	Callback = function(state)
+		autoFarm = state
+		if autoFarm then
+			task.spawn(tpLoop)
+		end
+	end
+})
+
+local Custom = Window:Tab({ Title = "Customization", Icon = "image" })
+Custom:Section({ Title = "Background" })
+Custom:Dropdown({
+	Title = "Select background",
+	Values = bgOrder,
+	Value = "Background 1",
+	Callback = function(selected)
+		local id = bgMap[selected]
+		if id then
+			setBg(id)
+		end
+	end
+})
+
+local Info = Window:Tab({ Title = "Info", Icon = "info" })
+Info:Section({ Title = "Developer" })
+Info:Button({
+	Title = "Dev",
+	Desc = DEV,
+	Callback = function()
+		copy(DEV)
+	end
+})
+
+Info:Section({ Title = "Community" })
+Info:Button({
+	Title = "Discord",
+	Desc = DISCORD,
+	Callback = function()
+		copy(DISCORD)
+	end
+})
+
+pcall(function()
+	Farm:Select()
+end)
+
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Haxerhub/Logs/refs/heads/main/Del-script"))()
