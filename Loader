@@ -197,7 +197,7 @@ end
 
 -- Tabs
 local Farm = Window:Tab({ Title = "Farm", Icon = "gift" })
-Farm:Section({ Title = "LootSpawns" })
+Farm:Section({ Title = "FARM GG" })
 
 Farm:Button({
 	Title = "TP 1 Regalo",
